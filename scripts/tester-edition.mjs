@@ -14,7 +14,7 @@ s = s.replace(ed[0], `${MARK}\nconst EDITION='complete';`);
 // Owner's copy for testers: every ship free and already in the fleet, every contract open (no reputation needed), both ports open
 const sw = (from, to) => { if (s.split(from).length !== 2) { console.error('tester-edition: not found: ' + from); process.exit(1); } s = s.replace(from, to); };
 sw('const OWNER=false;', 'const OWNER=true;');
-sw('if(G.rep<c.repReq)why=', 'if(!OWNER&&G.rep<c.repReq)why=');
+if (!s.includes('if(!OWNER&&G.rep<c.repReq)why=')) sw('if(G.rep<c.repReq)why=', 'if(!OWNER&&G.rep<c.repReq)why='); // newer game builds already have this
 
 // A small "Tester build" badge in the office, so a tester build is never mistaken for the store version
 const badge = `<script>addEventListener('load',()=>{const e=document.querySelector('.mast .eyebrow');if(e)e.textContent+=' · Tester build: every ship and mission open';});</script>\n`;
