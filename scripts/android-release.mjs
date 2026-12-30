@@ -1,7 +1,7 @@
 // Prepares the generated Android project for a signed Google Play release.
 // Runs on Codemagic after `npx cap add android` (see codemagic.yaml). Safe to run more than once.
 //  - targets Android 16 (API 36), which Google Play requires for new apps and updates
-//  - version name comes from package.json, version code from the build number
+//  - version name comes from package.json, version code from the build time (always goes up)
 //  - signs release builds with the upload key from Codemagic (CM_KEYSTORE_* variables)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
@@ -23,7 +23,8 @@ if (existsSync(vars)) {
 let g = readFileSync(app, 'utf8');
 
 // 2. Version
-const code = parseInt(process.env.BUILD_NUMBER || '1', 10);
+// minutes since 1 Jan 2026: always higher than the last build, whichever workflow made it, so Google Play never sees a repeat
+const code = Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000);
 if (!/versionCode\s+\d+/.test(g)) fail('could not find versionCode in build.gradle');
 g = g.replace(/versionCode\s+\d+/, `versionCode ${code}`).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
 
