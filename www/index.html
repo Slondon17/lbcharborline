@@ -1845,8 +1845,8 @@ function waterPort(k){const e=typeof EXT!=='undefined'&&EXT[k],key=e?k:'SPB';wat
 const WAVE_GLSL=`uniform float time;uniform float amp;
 float shel(float z){return z>300.0?1.0:(z<-60.0?0.25:0.25+0.75*(z+60.0)/360.0);}
 float H(vec2 p){return amp*shel(p.y)*(sin(p.x*0.0042+time*0.55)*0.55+sin(p.y*0.0063+time*0.8+p.x*0.0021)*0.5+sin((p.x-p.y)*0.013+time*1.3)*0.22);}`;
-const water=new THREE.Mesh((()=>{const g=new THREE.PlaneGeometry(26000,26000,320,320);g.rotateX(-Math.PI/2);return g;})(),
-  new THREE.ShaderMaterial({uniforms:waterU,defines:{HQ:1},
+const water=new THREE.Mesh((()=>{const g=new THREE.PlaneGeometry(26000,26000,...(matchMedia('(pointer:coarse)').matches?[160,160]:[320,320]));g.rotateX(-Math.PI/2);return g;})(),
+  new THREE.ShaderMaterial({uniforms:waterU,defines:{HQ:1,HULLS:matchMedia('(pointer:coarse)').matches?8:16},
   vertexShader:`${WAVE_GLSL}
 varying vec3 vW;varying vec3 vN;varying vec3 vL;uniform mat4 texMat;uniform vec2 wo;varying vec4 vRefl;
 void main(){vec3 p=(modelMatrix*vec4(position,1.0)).xyz;vRefl=texMat*vec4(p.x,0.0,p.z,1.0);vec2 q=p.xz;float h=H(q);float e=6.0;float hx=H(q+vec2(e,0.0)),hz=H(q+vec2(0.0,e));
@@ -1905,7 +1905,7 @@ void main(){vec2 p=vL.xy;float sh=vL.z;vec3 toC=cameraPosition-vW;float dist=len
  F=max(F,smoothstep(0.0,0.7,lw+wf*1.12-0.90)*smoothstep(0.03,0.3,wf)*0.92);
  /* hull contact: soft shadow around each hull and a broken wash line that grows with speed */
  float ao=0.0,fo=0.0;
- for(int i=0;i<16;i++){vec4 q0=shA[i];vec2 q1=shB[i];if(q1.x<1.0)continue;vec2 d=vW.xz-q0.xy;float s0=sin(q0.z),c0=cos(q0.z);
+ for(int i=0;i<HULLS;i++){vec4 q0=shA[i];vec2 q1=shB[i];if(q1.x<1.0)continue;vec2 d=vW.xz-q0.xy;float s0=sin(q0.z),c0=cos(q0.z);
    float al=d.x*s0-d.y*c0,tp=clamp((al/q1.x-0.58)/0.42,0.0,1.0),hb=q1.y*sqrt(max(0.0,1.0-pow(tp,1.5)))+0.02;vec2 q=abs(vec2(d.x*c0+d.y*s0,al));float r=min(hb,q1.x*0.2)*0.6;vec2 k=q-vec2(hb,q1.x)+vec2(r);float sd=length(max(k,0.0))+min(max(k.x,k.y),0.0)-r;
    float w=max(5.0,q1.y*0.8);ao=max(ao,1.0-smoothstep(-0.5,w,sd));fo=max(fo,(1.0-smoothstep(0.0,0.9+q0.w*0.30,abs(sd-0.3-q0.w*0.08)))*step(-2.0,sd)*(0.45+min(0.55,q0.w*0.12)));}
  col*=1.0-0.45*ao*shK;F=max(F,smoothstep(0.0,0.6,lw+fo*0.95-0.95)*smoothstep(0.0,0.35,fo)*0.9);
@@ -4707,12 +4707,13 @@ var PERF=(()=>{const touch=matchMedia('(pointer:coarse)').matches;let mode='shar
   return {touch,mode,level:0,startLevel:touch?lv:0,lastR:0,acc:0,n:0,winT:0,slowT:0,fastT:0,noFX:false,cap:0,told:false};})();
 const PD={sharp:{fps:30,pr:1.5},smooth:{fps:60,pr:1.0},battery:{fps:30,pr:1.0}};
 /* the governor's steps, in order; sharpness comes last */
-function perfSteps(){return (PERF.mode==='smooth'?['fps30']:[]).concat(['glow','shadows','soft','low']);}
+function perfSteps(){return (PERF.mode==='smooth'?['fps30']:[]).concat(['glow','water','shadows','soft','low']);}
 function perfApply(){const on=perfSteps().slice(0,PERF.level),pd=PD[PERF.mode];
   if(!PERF.touch){PERF.cap=0;PERF.noFX=false;return;}
   PERF.cap=1000/((on.includes('fps30')?30:pd.fps));PERF.noFX=on.includes('glow');
   const q=QUALITY[G.quality||'medium']||{pr:1.5,sh:2048};
-  let pr=Math.min(window.devicePixelRatio||1,q.pr,pd.pr);
+  let pr=Math.min(window.devicePixelRatio||1,q.pr,pd.pr,Math.max(1,Math.sqrt(1400000/Math.max(1,innerWidth*innerHeight))));
+  {const lo=on.includes('water')||(G.quality||'medium')==='low';if(!!water.material.defines.HQ===lo){if(lo)delete water.material.defines.HQ;else water.material.defines.HQ=1;water.material.needsUpdate=true;}}
   if(on.includes('low'))pr=Math.max(0.8,pr*0.8);else if(on.includes('soft'))pr=Math.max(Math.min(1,pr),pr*0.85);
   if(Math.abs(renderer.getPixelRatio()-pr)>0.01){renderer.setPixelRatio(pr);resize();}
   const wantSh=!on.includes('shadows')&&q.sh>0;
@@ -4726,7 +4727,7 @@ function markPD(){const el=document.getElementById('phoneDisp');if(!el)return;el
 function perfTick(dtMs){PERF.acc+=dtMs;PERF.n++;PERF.winT+=dtMs;if(PERF.winT<2000)return;
   const avg=PERF.acc/PERF.n,tgt=PERF.cap||1000/60;PERF.acc=0;PERF.n=0;PERF.winT=0;
   if(avg>tgt*1.35){PERF.slowT++;PERF.fastT=0;}else if(avg<tgt*1.08){PERF.fastT++;PERF.slowT=0;}else{PERF.slowT=0;PERF.fastT=0;}
-  if(PERF.slowT>=2&&PERF.level<perfSteps().length){perfSetLevel(PERF.level+1);PERF.slowT=0;
+  if((PERF.slowT>=2||PERF.slowT&&avg>tgt*1.9)&&PERF.level<perfSteps().length){perfSetLevel(PERF.level+(avg>tgt*1.9?2:1));PERF.slowT=0;
     if(!PERF.told&&mode==='helm'){PERF.told=true;toast('Graphics eased a little to keep the game smooth.');}}
   else if(PERF.fastT>=15&&PERF.level>0){perfSetLevel(PERF.level-1);PERF.fastT=0;}}
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();try{save();}catch(_){}
@@ -4735,6 +4736,43 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();t
 document.getElementById('phoneDisp').addEventListener('click',e=>{const b=e.target.closest('[data-pd]');if(!b)return;perfSetMode(b.dataset.pd);
   toast({sharp:'Phone display: Sharp, 30 fps at full sharpness.',smooth:'Phone display: Smooth, 60 fps.',battery:'Phone display: Battery saver, cooler and longer battery life.'}[b.dataset.pd]);});
 waterPort('LB');
+/* TABLET GUARD v1 */
+/* Touch devices only. Draws less without looking different: nothing past the haze or smaller than a pixel, big instanced yards
+   split into blocks so what is behind you is skipped, shadows every other frame, and a pixel budget for large screens. */
+const TG={on:PERF.touch,n:0,px:1400000,info:new WeakMap(),hid:[],far:[],bits:[],blocks:[]};
+const tgSkip=()=>{};
+function tgSphere(c){const box=new THREE.Box3(),b=new THREE.Box3(),m=new THREE.Matrix4(),im=new THREE.Matrix4();c.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(c.matrixWorld).invert();let ok=true;
+  c.traverse(o=>{const g=o.geometry;if(o.isLight)ok=false;if(!g||!g.attributes||!g.attributes.position)return;if(o.isPoints||o.material&&o.material.isShaderMaterial){ok=false;return;}
+    if(!g.boundingBox)g.computeBoundingBox();m.multiplyMatrices(inv,o.matrixWorld);
+    if(o.isInstancedMesh){for(let i=0;i<o.count;i++){o.getMatrixAt(i,im);im.premultiply(m);box.union(b.copy(g.boundingBox).applyMatrix4(im));}}else box.union(b.copy(g.boundingBox).applyMatrix4(m));});
+  if(!ok||box.isEmpty())return null;const s=box.getBoundingSphere(new THREE.Sphere());return Number.isFinite(s.radius)?s:null;}
+function tgCount(c){let n=0;c.traverse(()=>n++);return n;}
+const _tc=new THREE.Vector3();
+/* the drawable parts of a far-off ship or crane, with their sizes, so specks can be left out */
+function tgParts(c){const l=[];c.traverse(o=>{if(o===c||!o.geometry||!(o.isMesh||o.isSprite)||o.isInstancedMesh||o.children.length)return;const g=o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();const w=o.getWorldScale(_tc);l.push([o,g.boundingSphere.radius*Math.max(w.x,w.y,w.z)]);});return l;}
+function tgPre(){if(!TG.on)return;
+  if(TG.n%5===0){TG.far.length=TG.bits.length=0;const day=!isNight,lim=Math.min(camera.far,scene.fog.far*1.08),k=innerHeight*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
+    for(const c of scene.children){if(!c.visible||c===sky||c===water||c===player?.group||c.isLight||c.isCamera)continue;
+      let e=TG.info.get(c);if(!e||e.k!==c.children.length||(c.isGroup&&TG.n-e.t>900&&e.c!==tgCount(c))){e={k:c.children.length,t:TG.n,c:c.isGroup?tgCount(c):1,s:tgSphere(c)};TG.info.set(c,e);}
+      if(!e.s)continue;c.updateMatrix();const el=c.matrix.elements,sc=Math.max(Math.hypot(el[0],el[1],el[2]),Math.hypot(el[8],el[9],el[10]));
+      const r=e.s.radius*sc,d=_tc.copy(e.s.center).applyMatrix4(c.matrix).distanceTo(camera.position);
+      if(d-r*1.1-30>lim||(d>r*4&&2*r*k/d<(c.isSprite?(day?3:1.4):1.4))){TG.far.push(c);continue;}
+      if(c.isGroup&&d>1500&&d>r*4){if(!e.p||e.pt!==e.c){e.p=tgParts(c);e.pt=e.c;}for(const q of e.p)if(2*q[1]*k/d<(q[0].isSprite&&day?3:1.8))TG.bits.push(q[0]);}}
+    for(const b of TG.blocks){const g=b.geometry.boundingSphere;b.visible=g.center.distanceTo(camera.position)-g.radius<lim;}}
+  for(const c of TG.bits)if(c.visible){c.visible=false;TG.hid.push(c);}
+  for(const c of TG.far)if(c.visible&&c.parent===scene){c.visible=false;c.updateMatrixWorld=tgSkip;TG.hid.push(c);}
+  renderer.shadowMap.autoUpdate=TG.n%2===0;TG.n++;}
+function tgPost(){if(!TG.on)return;for(const c of TG.hid){c.visible=true;if(c.updateMatrixWorld===tgSkip)delete c.updateMatrixWorld;}TG.hid.length=0;renderer.shadowMap.autoUpdate=true;}
+function tgSplit(){if(!TG.on)return;const m=new THREE.Matrix4(),v=new THREE.Vector3(),b=new THREE.Box3(),one=new THREE.Box3();
+  const list=[];scene.traverse(o=>{if(o.isInstancedMesh&&o.count>=1000&&o.instanceMatrix.usage!==THREE.DynamicDrawUsage)list.push(o);});
+  for(const o of list){const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();const cells=new Map();
+    for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);v.setFromMatrixPosition(m);const k=Math.floor(v.x/1600)+','+Math.floor(v.z/1600);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(i);}
+    if(cells.size<2)continue;
+    for(const ids of cells.values()){const cg=new THREE.BufferGeometry();cg.index=g.index;for(const n in g.attributes)cg.setAttribute(n,g.attributes[n]);cg.groups=g.groups;
+      const c=new THREE.InstancedMesh(cg,o.material,ids.length);if(o.instanceColor)c.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(ids.length*3),3);b.makeEmpty();
+      ids.forEach((id,j)=>{o.getMatrixAt(id,m);c.setMatrixAt(j,m);b.union(one.copy(g.boundingBox).applyMatrix4(m));if(o.instanceColor)for(let q=0;q<3;q++)c.instanceColor.array[j*3+q]=o.instanceColor.array[id*3+q];});
+      cg.boundingBox=b.clone();cg.boundingSphere=b.getBoundingSphere(new THREE.Sphere());c.castShadow=o.castShadow;c.receiveShadow=o.receiveShadow;c.renderOrder=o.renderOrder;TG.blocks.push(c);c.frustumCulled=true;o.add(c);}
+    o.count=0;}}
 let last=performance.now(),wt=0;
 function loop(now){requestAnimationFrame(loop);
   if(PERF.cap){if(now-PERF.lastR<PERF.cap-3)return;perfTick(PERF.lastR?now-PERF.lastR:PERF.cap);PERF.lastR=now;}
@@ -4779,12 +4817,12 @@ function loop(now){requestAnimationFrame(loop);
   const av=(wt%1.6)<0.25;aviation.forEach(m=>{m.visible=av;});
   buoys.forEach(({g,l},i)=>{g.position.y=waveH(g.position.x,g.position.z,wt)+1.2;g.rotation.z=Math.sin(wt*1.1+i)*0.08;l.visible=((wt+i*0.7)%4)<0.6;});
   updateCamera(dt,wt);sky.position.copy(camera.position);
-  water.position.set(Math.round(camera.position.x/81.25)*81.25,0,Math.round(camera.position.z/81.25)*81.25);
+  {const wq=PERF.touch?162.5:81.25;water.position.set(Math.round(camera.position.x/wq)*wq,0,Math.round(camera.position.z/wq)*wq);}
   setShadowBox(mode==='helm'?Math.max(500,P.cfg.L*2.2):2600);
   sunV.copy(skyU.sunDir.value);if(sunV.y<0.25){sunV.y=0.25;sunV.normalize();}
   sun.position.copy(focus).addScaledVector(sunV,4000);sun.target.position.copy(focus);
-  updateRain(wt);renderWake();renderReflection();renderMain();
-  renderDockCams();
+  updateRain(wt);tgPre();try{renderWake();renderReflection();renderMain();
+  renderDockCams();}finally{tgPost();}
 }
 let radT=0;
 function addMooringLines(){addLinesFor(P.x,P.z,P.h,P.cfg,player.deckY,BERTHS[P.c.berth]);}
@@ -5190,7 +5228,7 @@ if(LA_OPEN){const e=document.querySelector('.mast .eyebrow');if(e)e.textContent=
 if(EDITION!=='complete'){const e=document.querySelector('.mast .eyebrow');if(e)e.textContent+=EDITION==='demo'?' · Free demo':' · Standard edition';
   const m=document.querySelector('.mast');if(m){const d=document.createElement('div');d.className='edcta';d.innerHTML=`<span>${EDITION==='demo'?`Free demo: the Harbor Run, ${RUN_N} missions`:'Standard edition: 9 ships'}</span>${storeBtn('Get the full game')}<button type="button" class="btn ghost" data-iap="restore">Restore purchase</button>`;m.appendChild(d);}}
 dressPort();mergeStatic();
-applyQuality();markQual();resize();applyWeather('calm',false);BERTHS.forEach(b=>{if(!EXT[b.port]&&Math.random()<0.7)mooredAt(b);});renderOffice();markPD();perfSetLevel(PERF.startLevel,true);requestAnimationFrame(loop);
+applyQuality();markQual();resize();applyWeather('calm',false);BERTHS.forEach(b=>{if(!EXT[b.port]&&Math.random()<0.7)mooredAt(b);});renderOffice();markPD();tgSplit();perfSetLevel(PERF.startLevel,true);requestAnimationFrame(loop);
 if(DEMO&&!G.demo.intro&&G.demo.step===0)setTimeout(()=>runStart(0),300);
 else if(!DEMO&&!OWNER&&!APP_IAP&&!G.voyages&&!G.demoImported)setTimeout(()=>toast('Played the free demo? Add your progress in the How to dock tab.'),1600);
 
